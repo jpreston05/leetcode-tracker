@@ -4,22 +4,29 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCelebrate } from "@/components/CelebrationProvider";
 import GradeFields from "@/components/GradeFields";
+import RepoHint from "@/components/RepoHint";
+import { useSolutionFiles } from "@/components/useSolutionFiles";
 import { logAttempt, updateAttempt } from "@/lib/attempts";
 import { todayISO } from "@/lib/dates";
+import { solutionFileUrl, solutionOn } from "@/lib/solutions";
 import { createClient } from "@/lib/supabase/client";
 import type { Attempt, Grade } from "@/lib/types";
 
 /**
  * Log a new attempt on a question, or edit an existing one (`initial`).
- * A new attempt that retires the problem gets a celebration.
+ * A new attempt that retires the problem gets a celebration. When logging a
+ * new one, the GitHub link autofills from the solutions repo file for this
+ * problem on the attempt's date (never an older one).
  */
 export default function LogAttemptForm({
   questionId,
+  leetcodeNumber,
   title,
   initial,
   onDone,
 }: {
   questionId: string;
+  leetcodeNumber: number;
   title: string;
   initial?: Attempt;
   onDone: () => void;
@@ -30,6 +37,12 @@ export default function LogAttemptForm({
   const [grade, setGrade] = useState<Grade | null>(initial?.grade ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [date, setDate] = useState(initial?.attempted_on ?? todayISO());
+  // null = not typed in yet, so show whatever the repo has for this date
+  const [solutionUrl, setSolutionUrl] = useState<string | null>(initial ? (initial.solution_url ?? "") : null);
+  const { state: repo, recheck } = useSolutionFiles(!initial);
+  const match = repo.status === "ready" ? solutionOn(repo.files, leetcodeNumber, date) : undefined;
+  const linkValue = solutionUrl ?? (match ? solutionFileUrl(match.path) : "");
 
   // Migrated rows may lack a grade/time; don't force one onto them when editing.
   const legacyGrade = initial !== undefined && initial.grade === null;
@@ -46,10 +59,10 @@ export default function LogAttemptForm({
 
     const form = new FormData(e.currentTarget);
     const values = {
-      attempted_on: form.get("attempted_on") as string,
+      attempted_on: date,
       minutes: minutes ? Number(minutes) : null,
       grade,
-      solution_url: (form.get("solution_url") as string).trim() || null,
+      solution_url: linkValue.trim() || null,
       notes: (form.get("notes") as string).trim() || null,
     };
 
@@ -84,7 +97,8 @@ export default function LogAttemptForm({
           type="date"
           required
           max={todayISO()}
-          defaultValue={initial?.attempted_on ?? todayISO()}
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
           className="field data"
         />
       </label>
@@ -97,16 +111,27 @@ export default function LogAttemptForm({
         minutesRequired={!legacyMinutes}
       />
 
-      <label className="flex flex-col gap-1.5 text-sm font-semibold text-muted">
-        GitHub link <span className="font-normal text-faint">(optional)</span>
-        <input
-          name="solution_url"
-          type="url"
-          defaultValue={initial?.solution_url ?? ""}
-          placeholder="https://github.com/you/leetcode/…"
-          className="field"
-        />
-      </label>
+      <div className="flex flex-col gap-1.5">
+        <label className="flex flex-col gap-1.5 text-sm font-semibold text-muted">
+          GitHub link <span className="font-normal text-faint">(optional)</span>
+          <input
+            name="solution_url"
+            type="url"
+            value={linkValue}
+            onChange={(e) => setSolutionUrl(e.target.value)}
+            placeholder="https://github.com/you/leetcode/…"
+            className="field"
+          />
+        </label>
+        {!initial && solutionUrl === null && (
+          <RepoHint
+            repo={repo}
+            found={match && `Found in your repo: ${match.date}/${match.number}.md`}
+            missing={`Nothing pushed for #${leetcodeNumber} on this date yet.`}
+            onRecheck={recheck}
+          />
+        )}
+      </div>
 
       <label className="flex flex-col gap-1.5 text-sm font-semibold text-muted">
         Notes <span className="font-normal text-faint">(optional)</span>

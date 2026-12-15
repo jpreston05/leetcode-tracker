@@ -97,7 +97,7 @@ export default async function ProblemDetailPage({
             )}
           </div>
           <h2 className="mb-2 font-bold">Attempts</h2>
-          <AttemptHistory questionId={question.id} title={question.title} attempts={attempts ?? []} />
+          <AttemptHistory questionId={question.id} leetcodeNumber={question.leetcode_number} title={question.title} attempts={attempts ?? []} />
         </section>
 
         {question.notes && (

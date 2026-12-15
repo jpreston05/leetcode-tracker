@@ -1,7 +1,13 @@
 import AppNav from "@/components/AppNav";
 import ProblemForm from "@/components/ProblemForm";
+import { createClient } from "@/lib/supabase/server";
 
-export default function NewProblemPage() {
+export default async function NewProblemPage() {
+  // Already-tracked numbers, so the repo autofill only offers genuinely new solves.
+  const supabase = await createClient();
+  const { data } = await supabase.from("questions").select("leetcode_number");
+  const trackedNumbers = (data ?? []).map((q) => q.leetcode_number as number);
+
   return (
     <>
       <AppNav />
@@ -13,7 +19,7 @@ export default function NewProblemPage() {
           </p>
         </div>
         <div className="card p-5 sm:p-7">
-          <ProblemForm />
+          <ProblemForm trackedNumbers={trackedNumbers} />
         </div>
       </main>
     </>

@@ -50,7 +50,7 @@ export default function LogOtherReview({ problems }: { problems: PickableProblem
               <span className={`${statusChip.retired} ml-2 align-middle`}>retired · logging brings it back</span>
             )}
           </p>
-          <LogAttemptForm questionId={picked.id} title={picked.title} onDone={close} />
+          <LogAttemptForm questionId={picked.id} leetcodeNumber={picked.leetcode_number} title={picked.title} onDone={close} />
         </>
       ) : (
         <>

@@ -19,10 +19,12 @@ const actionClass = "text-xs text-faint underline-offset-2 hover:text-ink hover:
  */
 export default function AttemptHistory({
   questionId,
+  leetcodeNumber,
   title,
   attempts,
 }: {
   questionId: string;
+  leetcodeNumber: number;
   title: string;
   attempts: Attempt[];
 }) {
@@ -60,7 +62,7 @@ export default function AttemptHistory({
             />
             {editingId === attempt.id ? (
               <div className="rounded-2xl bg-raised/60 p-4">
-                <LogAttemptForm questionId={questionId} title={title} initial={attempt} onDone={() => setEditingId(null)} />
+                <LogAttemptForm questionId={questionId} leetcodeNumber={leetcodeNumber} title={title} initial={attempt} onDone={() => setEditingId(null)} />
               </div>
             ) : (
               <>
@@ -106,7 +108,7 @@ export default function AttemptHistory({
       <div className="mt-4">
         {adding ? (
           <div className="rounded-2xl bg-raised/60 p-4">
-            <LogAttemptForm questionId={questionId} title={title} onDone={() => setAdding(false)} />
+            <LogAttemptForm questionId={questionId} leetcodeNumber={leetcodeNumber} title={title} onDone={() => setAdding(false)} />
           </div>
         ) : (
           <button onClick={() => setAdding(true)} className="btn-primary">
