@@ -175,7 +175,7 @@ export default function TodayQueue({
                   </div>
                   {loggingId === row.id ? (
                     <div className="mt-4 border-t border-line bg-raised/50 px-4 py-4">
-                      <LogAttemptForm questionId={row.id} title={row.title} onDone={() => setLoggingId(null)} />
+                      <LogAttemptForm questionId={row.id} leetcodeNumber={row.leetcode_number} title={row.title} onDone={() => setLoggingId(null)} />
                     </div>
                   ) : (
                     <div className="flex flex-wrap items-center gap-2 px-4 pt-3 pb-4">

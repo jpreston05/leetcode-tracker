@@ -77,6 +77,13 @@ light + dark themes, full role palette, OKLCH tokens in `src/app/globals.css`).
 - Motion: 150–250ms, `--ease-strong`, state + celebration only,
   `prefers-reduced-motion` collapse is global.
 
+- **Solutions repo autofill** (`src/lib/solutions.ts`): the public
+  `jpreston05/leetcode-solutions` repo holds one file per attempt at
+  `YYYY/YYYY-MM/YYYY-MM-DD/<number>.md` (front matter: title, question_id,
+  question_link, difficulty). The log-attempt and new-solve forms read it from
+  the browser (unauthenticated GitHub API) and only *autofill* from a file on
+  the form's date: nothing is ever logged from the repo on its own.
+
 ## Ops
 
 - GitHub Actions: `keep-warm.yml` (Supabase free tier pauses after 7 idle
