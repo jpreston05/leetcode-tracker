@@ -3,10 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import LogAttemptForm from "@/components/LogAttemptForm";
-import LogOtherReview, { type PickableProblem } from "@/components/LogOtherReview";
+import LogOtherReview from "@/components/LogOtherReview";
 import ScheduleEventButton from "@/components/ScheduleEventButton";
-import { daysUntil } from "@/lib/dates";
-import { MAX_DAILY_REVIEWS, reviewsToShow, type TodayQueue as Queue } from "@/lib/queue";
+import { daysUntil, formatShort } from "@/lib/dates";
+import { nextInLine, pullCandidates, type TodayQueue as Queue } from "@/lib/queue";
 import type { Question } from "@/lib/types";
 import { difficultyChip, statusChip } from "@/lib/ui";
 
@@ -17,23 +17,32 @@ export type QueueRow = Pick<
 
 /**
  * Today's work: new-problem slot(s) in sun, then up to 2 review cards in sky.
- * Once those are done, "Solve another" / "Try the next one" let you keep
- * going: one more new problem or review at a time. The budget is client state, so it survives the refresh
- * after each log.
+ * Once those are done, "Solve another" / "Next in line" / "Next from a topic"
+ * let you keep going, one at a time. The pulled review is client state, so it
+ * survives the refresh after each log and drops out once it's logged today.
  */
 export default function TodayQueue({
   queue,
   today,
   allProblems,
+  touchedToday,
 }: {
   queue: Queue<QueueRow>;
   today: string;
-  allProblems: PickableProblem[];
+  allProblems: QueueRow[];
+  touchedToday: string[]; // problems with an attempt logged today
 }) {
   const [loggingId, setLoggingId] = useState<string | null>(null);
-  const [allowance, setAllowance] = useState(MAX_DAILY_REVIEWS);
-  const reviews = reviewsToShow(queue.due, allowance, queue.reviewedToday);
-  const moreDue = queue.due.length - reviews.length;
+  const [pulledId, setPulledId] = useState<string | null>(null);
+  const touched = new Set(touchedToday);
+  const candidates = pullCandidates(allProblems, touched);
+  // a pulled review stays until it's logged (then it counts as touched today)
+  const pulled = candidates.find((p) => p.id === pulledId) ?? null;
+  const reviews = pulled ? [...queue.reviews, pulled] : queue.reviews;
+  const moreDue = queue.due.filter((p) => !reviews.includes(p)).length;
+  const pullable = candidates.filter((p) => !reviews.includes(p));
+  const pullTopics = [...new Set(pullable.map((p) => p.topic))].sort();
+  const pull = (topic?: string) => setPulledId(nextInLine(pullable, topic)?.id ?? null);
   const bonusSolves = queue.solvedToday - queue.newSlotsFilled;
 
   return (
@@ -94,7 +103,7 @@ export default function TodayQueue({
           title="Reviews"
           detail={`${queue.reviewedToday > 0 ? `${queue.reviewedToday} done · ` : ""}${reviews.length} to go`}
         />
-        {reviews.length === 0 ? (
+        {queue.reviews.length === 0 && (
           <div className="card flex flex-wrap items-center justify-between gap-3 px-4 py-4">
             <p className="flex items-center gap-3 text-sm font-semibold">
               {queue.reviewedToday > 0 ? (
@@ -113,18 +122,39 @@ export default function TodayQueue({
                 </>
               )}
             </p>
-            {moreDue > 0 && (
-              <button onClick={() => setAllowance(queue.reviewedToday + 1)} className="btn-secondary">
-                Try the next one →
-              </button>
+            {!pulled && pullable.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value=""
+                  onChange={(e) => pull(e.target.value)}
+                  aria-label="Pull the next review from a topic"
+                  className="field w-auto"
+                >
+                  <option value="" disabled>
+                    Next from a topic…
+                  </option>
+                  {pullTopics.map((topic) => (
+                    <option key={topic} value={topic}>
+                      {topic}
+                    </option>
+                  ))}
+                </select>
+                <button onClick={() => pull()} className="btn-secondary">
+                  Next in line →
+                </button>
+              </div>
             )}
           </div>
-        ) : (
-          <ul className="flex flex-col gap-3">
+        )}
+        {reviews.length > 0 && (
+          <ul className={`flex flex-col gap-3 ${queue.reviews.length === 0 ? "mt-3" : ""}`}>
             {reviews.map((row) => {
               const late = -daysUntil(row.next_due!, today);
               return (
-                <li key={row.id} className="card overflow-hidden">
+                <li
+                  key={row.id}
+                  className="card overflow-hidden transition-[opacity,transform] duration-200 ease-strong starting:translate-y-1 starting:opacity-0"
+                >
                   <div className="flex items-start justify-between gap-4 px-4 pt-4">
                     <Link href={`/problems/${row.id}`} className="group min-w-0">
                       <p className="truncate font-bold group-hover:text-brand-ink">
@@ -137,8 +167,10 @@ export default function TodayQueue({
                         <span className="data">· {row.interval_days}-day gap</span>
                       </p>
                     </Link>
-                    <span className={`data shrink-0 ${late > 0 ? statusChip.overdue : statusChip.dueToday}`}>
-                      {late > 0 ? `${late}d late` : "today"}
+                    <span
+                      className={`data shrink-0 ${late > 0 ? statusChip.overdue : late === 0 ? statusChip.dueToday : statusChip.review}`}
+                    >
+                      {late > 0 ? `${late}d late` : late === 0 ? "today" : `early · due ${formatShort(row.next_due!)}`}
                     </span>
                   </div>
                   {loggingId === row.id ? (
@@ -150,7 +182,13 @@ export default function TodayQueue({
                       <button onClick={() => setLoggingId(row.id)} className="btn-primary">
                         Log attempt
                       </button>
-                      <ScheduleEventButton questionId={row.id} kind="defer" />
+                      {row === pulled ? (
+                        <button onClick={() => setPulledId(null)} className="btn-ghost">
+                          Not now
+                        </button>
+                      ) : (
+                        <ScheduleEventButton questionId={row.id} kind="defer" />
+                      )}
                     </div>
                   )}
                 </li>

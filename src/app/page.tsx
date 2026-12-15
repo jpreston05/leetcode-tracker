@@ -67,6 +67,9 @@ export default async function HomePage() {
 
   const solvedToday = questions.filter((q) => q.date_solved === today).length;
   const reviewedToday = new Set(reviews.filter((r) => r.attempted_on === today).map((r) => r.question_id)).size;
+  const touchedToday = [
+    ...new Set((attemptsRes.data ?? []).filter((a) => a.attempted_on === today).map((a) => a.question_id)),
+  ];
   const queue = buildTodayQueue(questions, today, solvedToday, reviewedToday);
   const dueCount = queue.due.length;
   const overall = progress(questions);
@@ -125,6 +128,7 @@ export default async function HomePage() {
               queue={queue}
               today={today}
               allProblems={[...questions].sort((a, b) => a.leetcode_number - b.leetcode_number)}
+              touchedToday={touchedToday}
             />
 
             <div className="mt-12 grid gap-4 sm:grid-cols-2">

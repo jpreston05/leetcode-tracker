@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTodayQueue, reviewsToShow, todayProgress, type QueueProblem } from "./queue";
+import { buildTodayQueue, nextInLine, pullCandidates, reviewsToShow, todayProgress, type QueueProblem } from "./queue";
 
 const TODAY = "2026-07-20";
 let n = 0;
@@ -100,5 +100,35 @@ describe("reviewsToShow", () => {
   });
   it("never goes negative", () => {
     expect(reviewsToShow(due, 2, 5)).toEqual([]);
+  });
+});
+
+describe("pulling the next review", () => {
+  const t = (id: string, next_due: string | null, topic: string, retired_on: string | null = null) => ({
+    id,
+    leetcode_number: Number(id.slice(1)),
+    next_due,
+    retired_on,
+    topic,
+  });
+  const problems = [
+    t("q3", "2026-07-30", "Graphs"),
+    t("q1", "2026-07-18", "Arrays"), // overdue
+    t("q2", "2026-07-22", "Graphs"),
+    t("q4", null, "Arrays", "2026-07-01"), // retired
+    t("q5", "2026-07-21", "Arrays"), // reviewed today
+  ];
+  const candidates = pullCandidates(problems, new Set(["q5"]));
+
+  it("lists active problems soonest-due first, skipping retired and today's", () => {
+    expect(candidates.map((p) => p.id)).toEqual(["q1", "q2", "q3"]);
+  });
+  it("next in line is the most overdue, else the soonest upcoming", () => {
+    expect(nextInLine(candidates)?.id).toBe("q1");
+    expect(nextInLine(candidates.slice(1))?.id).toBe("q2");
+  });
+  it("can be narrowed to one topic", () => {
+    expect(nextInLine(candidates, "Graphs")?.id).toBe("q2");
+    expect(nextInLine(candidates, "Trees")).toBeNull();
   });
 });
