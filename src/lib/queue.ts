@@ -79,3 +79,19 @@ export function buildTodayQueue<P extends QueueProblem>(
     solvedToday,
   };
 }
+
+/**
+ * Reviews you could pull in once today's are done: active, scheduled problems
+ * not touched today, soonest-due first. Overdue ones lead, so "next in line"
+ * works through the backlog before reviewing anything early.
+ */
+export function pullCandidates<P extends QueueProblem>(problems: P[], touchedToday: ReadonlySet<string>): P[] {
+  return problems
+    .filter((p) => p.retired_on === null && p.next_due !== null && !touchedToday.has(p.id))
+    .sort((a, b) => a.next_due!.localeCompare(b.next_due!) || a.leetcode_number - b.leetcode_number);
+}
+
+/** The next review to pull in, optionally from one topic. */
+export function nextInLine<P extends QueueProblem & { topic: string }>(candidates: P[], topic?: string): P | null {
+  return candidates.find((p) => topic === undefined || p.topic === topic) ?? null;
+}
