@@ -1,17 +1,22 @@
 import Link from "next/link";
 import AppNav from "@/components/AppNav";
 import EmptyScene from "@/components/EmptyScene";
+import ProblemFilters from "@/components/ProblemFilters";
 import ProblemsList, { type ProblemListRow } from "@/components/ProblemsList";
 import { createClient } from "@/lib/supabase/server";
 import { todayISO } from "@/lib/dates";
-import type { PublicAttempt, PublicQuestion, Question } from "@/lib/types";
+import { filterProblems, lastGrades, parseStatus } from "@/lib/filters";
+import type { Attempt, Grade, PublicAttempt, PublicQuestion, Question } from "@/lib/types";
 
 export default async function ProblemsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; topic?: string }>;
+  searchParams: Promise<{ q?: string; topic?: string; status?: string }>;
 }) {
-  const { q, topic } = await searchParams;
+  const params = await searchParams;
+  const q = params.q?.trim() ?? "";
+  const topic = params.topic?.trim() ?? "";
+  const status = parseStatus(params.status);
   const supabase = await createClient();
   const today = todayISO();
   const {
@@ -19,47 +24,55 @@ export default async function ProblemsPage({
   } = await supabase.auth.getUser();
   const isOwner = !!user;
 
-  // Owner reads the base tables (with schedule); the public view reads the
-  // anon-safe views and counts attempts in memory (no schedule columns).
-  const source = isOwner
-    ? { table: "questions" as const, embed: "*, attempts(count)" }
-    : { table: "public_questions" as const, embed: "*" };
-
-  let query = supabase.from(source.table).select(source.embed).order("leetcode_number");
-
-  if (topic) query = query.ilike("topic", topic.trim());
-  if (q?.trim()) {
-    // strip PostgREST or-syntax delimiters; a number searches the problem number
-    const safe = q.replace(/[,%()]/g, " ").trim();
-    query = /^\d+$/.test(safe)
-      ? query.eq("leetcode_number", Number(safe))
-      : query.or(`title.ilike.%${safe}%,topic.ilike.%${safe}%`);
-  }
-
-  const { data, error } = await query;
-  const filtered = Boolean(q?.trim() || topic);
-
-  let rows: ProblemListRow[];
-  let listError = error?.message ?? null;
+  // Fetch the whole logbook (≤150 rows) and filter in memory, so the topic
+  // list and status filters see every problem. Owner reads the base tables
+  // (with schedule); the public view reads the anon-safe views.
+  let allRows: (ProblemListRow & { lastGrade: Grade | null })[];
+  let listError: string | null;
 
   if (isOwner) {
-    type OwnerRow = Question & { attempts: { count: number }[] };
-    rows = ((data ?? []) as unknown as OwnerRow[]).map((question) => ({
-      ...question,
-      retired: question.retired_on !== null,
-      attempts: question.attempts[0]?.count ?? 0,
-    }));
+    type OwnerRow = Question & { attempts: Pick<Attempt, "grade" | "attempted_on" | "created_at">[] };
+    const { data, error } = await supabase
+      .from("questions")
+      .select("*, attempts(grade, attempted_on, created_at)")
+      .order("leetcode_number")
+      .overrideTypes<OwnerRow[]>();
+    listError = error?.message ?? null;
+    allRows = (data ?? []).map(({ attempts, ...question }) => {
+      const chronological = [...attempts].sort(
+        (a, b) => a.attempted_on.localeCompare(b.attempted_on) || a.created_at.localeCompare(b.created_at)
+      );
+      return {
+        ...question,
+        retired: question.retired_on !== null,
+        attempts: attempts.length,
+        lastGrade: chronological.at(-1)?.grade ?? null,
+      };
+    });
   } else {
-    const questions = (data ?? []) as unknown as PublicQuestion[];
-    const { data: attempts, error: attemptsError } = await supabase
-      .from("public_attempts")
-      .select("question_id")
-      .overrideTypes<Pick<PublicAttempt, "question_id">[]>();
-    listError = listError ?? attemptsError?.message ?? null;
+    const [questionsRes, attemptsRes] = await Promise.all([
+      supabase.from("public_questions").select("*").order("leetcode_number").overrideTypes<PublicQuestion[]>(),
+      supabase
+        .from("public_attempts")
+        .select("question_id, seq, grade")
+        .order("seq")
+        .overrideTypes<Pick<PublicAttempt, "question_id" | "seq" | "grade">[]>(),
+    ]);
+    listError = questionsRes.error?.message ?? attemptsRes.error?.message ?? null;
+    const attempts = attemptsRes.data ?? [];
+    const grades = lastGrades(attempts);
     const counts = new Map<string, number>();
-    for (const a of attempts ?? []) counts.set(a.question_id, (counts.get(a.question_id) ?? 0) + 1);
-    rows = questions.map((question) => ({ ...question, attempts: counts.get(question.id) ?? 0 }));
+    for (const a of attempts) counts.set(a.question_id, (counts.get(a.question_id) ?? 0) + 1);
+    allRows = (questionsRes.data ?? []).map((question) => ({
+      ...question,
+      attempts: counts.get(question.id) ?? 0,
+      lastGrade: grades.get(question.id) ?? null,
+    }));
   }
+
+  const rows = filterProblems(allRows, { q, topic, status });
+  const topics = [...new Set(allRows.map((r) => r.topic))].sort();
+  const filtered = Boolean(q || topic || status);
 
   return (
     <>
@@ -67,34 +80,14 @@ export default async function ProblemsPage({
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6">
         <div className="mb-6 flex items-baseline gap-2">
           <h1 className="text-3xl font-extrabold tracking-tight">Problems</h1>
-          {rows.length > 0 && <span className="chip data bg-brand-soft text-brand-ink">{rows.length}</span>}
+          {allRows.length > 0 && (
+            <span className="chip data bg-brand-soft text-brand-ink">
+              {filtered ? `${rows.length} of ${allRows.length}` : allRows.length}
+            </span>
+          )}
         </div>
 
-        <form action="/problems" className="mb-6 flex flex-wrap items-center gap-3">
-          <input
-            type="search"
-            name="q"
-            defaultValue={q ?? ""}
-            placeholder="Search title, topic, or number…"
-            className="field max-w-xs"
-            aria-label="Search problems"
-          />
-          {topic && (
-            <>
-              <input type="hidden" name="topic" value={topic} />
-              <span className="flex items-center gap-2 rounded-full bg-brand-soft py-1 pr-2 pl-3 text-xs font-semibold text-brand-ink">
-                <span className="text-muted">topic:</span> {topic}
-                <Link
-                  href={q?.trim() ? `/problems?q=${encodeURIComponent(q)}` : "/problems"}
-                  aria-label={`Clear topic filter ${topic}`}
-                  className="flex h-4 w-4 items-center justify-center rounded-full text-muted hover:bg-raised hover:text-ink"
-                >
-                  ×
-                </Link>
-              </span>
-            </>
-          )}
-        </form>
+        {allRows.length > 0 && <ProblemFilters q={q} topic={topic} status={status} topics={topics} />}
 
         {listError && <p className="text-sm text-danger">{listError}</p>}
 
