@@ -12,7 +12,7 @@ import { difficultyChip, statusChip } from "@/lib/ui";
 
 export type QueueRow = Pick<
   Question,
-  "id" | "leetcode_number" | "title" | "difficulty" | "topic" | "next_due" | "retired_on" | "interval_days"
+  "id" | "leetcode_number" | "title" | "url" | "difficulty" | "topic" | "next_due" | "retired_on" | "interval_days"
 >;
 
 /**
@@ -156,17 +156,29 @@ export default function TodayQueue({
                   className="card overflow-hidden transition-[opacity,transform] duration-200 ease-strong starting:translate-y-1 starting:opacity-0"
                 >
                   <div className="flex items-start justify-between gap-4 px-4 pt-4">
-                    <Link href={`/problems/${row.id}`} className="group min-w-0">
-                      <p className="truncate font-bold group-hover:text-brand-ink">
-                        <span className="data mr-2 font-normal text-faint">{row.leetcode_number}</span>
-                        {row.title}
-                      </p>
+                    <div className="min-w-0">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Link href={`/problems/${row.id}`} className="min-w-0 truncate font-bold hover:text-brand-ink">
+                          <span className="data mr-2 font-normal text-faint">{row.leetcode_number}</span>
+                          {row.title}
+                        </Link>
+                        {/* straight to the problem, no detour through the detail page */}
+                        <a
+                          href={row.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Open ${row.title} on LeetCode (new tab)`}
+                          className="chip shrink-0 border border-line text-muted transition-colors duration-150 ease-strong hover:border-brand/40 hover:text-brand-ink"
+                        >
+                          LeetCode ↗
+                        </a>
+                      </div>
                       <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
                         <span className={difficultyChip[row.difficulty]}>{row.difficulty}</span>
                         <span>{row.topic}</span>
                         <span className="data">· {row.interval_days}-day gap</span>
                       </p>
-                    </Link>
+                    </div>
                     <span
                       className={`data shrink-0 ${late > 0 ? statusChip.overdue : late === 0 ? statusChip.dueToday : statusChip.review}`}
                     >
