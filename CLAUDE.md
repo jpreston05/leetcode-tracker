@@ -27,8 +27,8 @@ light + dark themes, full role palette, OKLCH tokens in `src/app/globals.css`).
   those on load.
 - **Scheduling rules live in one place.** Clean ≤15 min; Clean → gap×3,
   Shaky → same interval, Failed → 1 day; Clean at gap ≥21 retires. The Today
-  queue (`src/lib/queue.ts`: ≤2 reviews/day + "try the next one", 1–2 new slots) is mirrored in jq in
-  `daily-reminder.yml` — keep in sync.
+  queue (`src/lib/queue.ts`: ≤2 reviews/day + "try the next one", 1–2 new slots)
+  also drives the reminder email (`src/lib/reminder.ts`), so there's no mirror.
 - **The old ladder is archived, not live.** `checkpoints` + its RPCs
   (v2/v4/v5) were frozen by v7 (trigger dropped, execute revoked). Don't read
   or write it from the app.
@@ -87,13 +87,16 @@ light + dark themes, full role palette, OKLCH tokens in `src/app/globals.css`).
 ## Ops
 
 - GitHub Actions: `keep-warm.yml` (Supabase free tier pauses after 7 idle
-  days) and `daily-reminder.yml` (12pm NZ, Resend email every day: the Today
-  queue — top 2 due reviews, "+N more", 1–2 new-problem nudge — or a "nice
-  work" note if today's work is already done).
+  days) and `daily-reminder.yml` (~8am NZ, Resend email every day). The workflow
+  only runs `scripts/daily-reminder.ts` (via tsx); the email itself is the
+  pure, tested `buildReminder` in `src/lib/reminder.ts`, built on the
+  dashboard's queue/streak/quote helpers. Two crons cover NZ daylight saving;
+  a gate step lets only the 07:40-NZ one send. Preview locally with
+  `DRY_RUN=1` (writes `reminder.html`).
   Secrets live in GitHub repo settings, NOT in the app
   or Vercel: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SECRET_KEY`,
   `RESEND_API_KEY`, `REMINDER_EMAIL`. Scheduled workflows only run from
-  `main`. The reminder's quote list mirrors `src/lib/quotes.ts` — keep in sync.
+  `main`.
 - Vercel needs only the two `NEXT_PUBLIC_*` vars from `.env.example`.
 
 ## Gotchas
