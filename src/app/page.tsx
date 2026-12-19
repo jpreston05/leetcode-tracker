@@ -51,7 +51,7 @@ export default async function HomePage() {
   const [questionsRes, attemptsRes, activityRes] = await Promise.all([
     supabase
       .from("questions")
-      .select("id, leetcode_number, title, difficulty, topic, date_solved, next_due, retired_on, interval_days")
+      .select("id, leetcode_number, title, url, difficulty, topic, date_solved, next_due, retired_on, interval_days")
       .overrideTypes<DashboardQuestion[]>(),
     supabase
       .from("attempts")
