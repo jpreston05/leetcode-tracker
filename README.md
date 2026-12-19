@@ -30,9 +30,11 @@ Design language lives in [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md)
 - **Attempt history** — every solve and review records date, minutes,
   grade (Clean / Shaky / Failed), an optional GitHub link, and notes. Any
   attempt can be edited or deleted; the schedule is recomputed from scratch.
-- **Daily reminder email** — 12pm NZ via GitHub Actions + Resend: the same
-  queue as the dashboard (top 2 reviews with overdue tags, "+N more", and the
-  new-problem nudge), or a "nice work" note if today's work is already done.
+- **Daily reminder email** — ~8am NZ via GitHub Actions + Resend, built from
+  the dashboard's own queue logic: streak and progress line, the top 2 reviews
+  (difficulty, topic, gap, overdue tag, one tap to LeetCode), "+N more", the
+  new-problem nudge, and an "Open today's queue" button. Or a "nice work" note
+  once the day's plan is logged.
 
 ## How scheduling works
 
@@ -111,8 +113,9 @@ the app or Vercel.
   pause after 7 idle days; this pings the REST API every 3 days. Needs
   `SUPABASE_URL` and `SUPABASE_ANON_KEY` (the anon key is public by design,
   but a secret keeps it out of logs).
-- **Daily reminder** (`.github/workflows/daily-reminder.yml`) — the 12pm NZ
-  email described above. Needs:
+- **Daily reminder** (`.github/workflows/daily-reminder.yml`) — the ~8am NZ
+  email described above (rendered by `src/lib/reminder.ts`; preview with
+  `DRY_RUN=1 npx tsx scripts/daily-reminder.ts`). Needs:
   - `SUPABASE_SECRET_KEY` — Project Settings → API → **secret key**
     (`sb_secret_…`). Service-role: it bypasses RLS to read due rows, which is
     why it lives only in GitHub's secret store, never in the app.
